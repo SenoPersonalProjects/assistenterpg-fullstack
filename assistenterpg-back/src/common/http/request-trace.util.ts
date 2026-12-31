@@ -47,3 +47,8 @@ export function getOrCreateTraceId(
 
   return traceId;
 }
+
+// code/state (OAuth) e token (links de email) nao podem ir para log.
+export function urlSemSegredos(url: string): string {
+  return url.replace(/([?&](?:code|state|token)=)[^&#]*/gi, '$1[REDACTED]');
+}

@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { Request } from 'express';
 import { BaseException } from '../exceptions/base.exception';
+import { urlSemSegredos } from './request-trace.util';
 
 export type ErrorResponseBody = {
   statusCode: number;
@@ -137,7 +138,7 @@ export function createErrorBase(
   return {
     statusCode,
     timestamp: new Date().toISOString(),
-    path: getPath(request),
+    path: urlSemSegredos(getPath(request)),
     method: request.method,
     traceId,
   };
