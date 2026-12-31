@@ -18,6 +18,9 @@ on:
       - ".github/workflows/error-code-coverage.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-error-code-coverage:
     runs-on: ubuntu-latest
