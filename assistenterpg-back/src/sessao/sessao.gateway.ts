@@ -210,6 +210,7 @@ export class SessaoGateway
       );
       const chaveSala = this.chaveSala(campanhaId, sessaoId);
       await client.join(chaveSala);
+      await client.join(this.chaveSalaUsuario(chaveSala, usuarioId));
       this.registrarPresenca(
         chaveSala,
         campanhaId,
@@ -254,6 +255,7 @@ export class SessaoGateway
       );
       const chaveSala = this.chaveSala(campanhaId, sessaoId);
       await client.join(chaveSala);
+      await client.join(this.chaveSalaUsuario(chaveSala, usuarioId));
       this.registrarPresenca(
         chaveSala,
         campanhaId,
@@ -274,6 +276,7 @@ export class SessaoGateway
     sessaoId: number,
     tipo: EventoSessaoAtualizada['tipo'],
     atualizacao?: AtualizacaoIncrementalSessao,
+    usuariosComAcesso: number[] = [],
   ): void {
     if (!this.server) return;
 
@@ -285,9 +288,31 @@ export class SessaoGateway
       ...(atualizacao ? { atualizacao } : {}),
     };
 
+    const sala = this.chaveSala(campanhaId, sessaoId);
+    if (atualizacao?.tipo !== 'RECURSO_AJUSTADO') {
+      this.server.to(sala).emit('sessao:atualizada', payload);
+      return;
+    }
+
+    // Os valores vao so para quem os enxerga; os demais recarregam a sessao,
+    // que ja devolve a visao de cada um.
+    const restritas = usuariosComAcesso.map((id) =>
+      this.chaveSalaUsuario(sala, id),
+    );
+    const semValores: EventoSessaoAtualizada = { ...payload };
+    delete semValores.atualizacao;
     this.server
-      .to(this.chaveSala(campanhaId, sessaoId))
-      .emit('sessao:atualizada', payload);
+      .to(sala)
+      .except(restritas)
+      .emit('sessao:atualizada', semValores);
+    // to([]) alcancaria todos os sockets: so emite com destinatario.
+    if (restritas.length) {
+      this.server.to(restritas).emit('sessao:atualizada', payload);
+    }
+  }
+
+  private chaveSalaUsuario(sala: string, usuarioId: number): string {
+    return `${sala}:usuario:${usuarioId}`;
   }
 
   private chaveSala(campanhaId: number, sessaoId: number): string {

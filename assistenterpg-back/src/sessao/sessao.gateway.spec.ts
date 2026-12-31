@@ -325,4 +325,44 @@ describe('SessaoGateway', () => {
     expect(primeiraAba.disconnectMock).toHaveBeenCalledWith(true);
     expect(emitMock).not.toHaveBeenCalled();
   });
+
+  describe('ajuste de recursos', () => {
+    const atualizacao = { tipo: 'RECURSO_AJUSTADO', valores: { pvAtual: 1 } };
+
+    function emitir(usuariosComAcesso?: number[]) {
+      const sala = jest.fn();
+      const restritos = jest.fn();
+      const except = jest.fn().mockReturnValue({ emit: sala });
+      const to = jest.fn((alvo: string | string[]) =>
+        Array.isArray(alvo) ? { emit: restritos } : { except },
+      );
+      (gateway as unknown as { server: unknown }).server = { to };
+      gateway.emitirSessaoAtualizada(
+        1,
+        2,
+        'RECURSO_AJUSTADO',
+        atualizacao as never,
+        usuariosComAcesso,
+      );
+      return { sala, restritos, except };
+    }
+
+    it('envia os valores somente a quem tem acesso ao personagem', () => {
+      const { sala, restritos, except } = emitir([7]);
+
+      expect(except).toHaveBeenCalledWith(['sessao:1:2:usuario:7']);
+      expect(sala.mock.calls[0][1]).not.toHaveProperty('atualizacao');
+      expect(restritos).toHaveBeenCalledWith(
+        'sessao:atualizada',
+        expect.objectContaining({ atualizacao }),
+      );
+    });
+
+    it('nao envia os valores sem lista de acesso', () => {
+      const { sala, restritos } = emitir();
+
+      expect(sala.mock.calls[0][1]).not.toHaveProperty('atualizacao');
+      expect(restritos).not.toHaveBeenCalled();
+    });
+  });
 });
