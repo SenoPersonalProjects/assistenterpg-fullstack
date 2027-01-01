@@ -272,9 +272,10 @@ export class EquipamentosService {
     return equipamentos.map((equipamento) => this.mapResumo(equipamento));
   }
 
+  // Rotas publicas (sem login): nunca devolvem homebrew de usuario.
   async buscarPorId(id: number): Promise<EquipamentoDetalhadoDto> {
-    const equipamento = await this.prisma.equipamentoCatalogo.findUnique({
-      where: { id },
+    const equipamento = await this.prisma.equipamentoCatalogo.findFirst({
+      where: { id, usuarioId: null },
       include: equipamentoDetalhadoInclude,
     });
 
@@ -286,8 +287,8 @@ export class EquipamentosService {
   }
 
   async buscarPorCodigo(codigo: string): Promise<EquipamentoDetalhadoDto> {
-    const equipamento = await this.prisma.equipamentoCatalogo.findUnique({
-      where: { codigo },
+    const equipamento = await this.prisma.equipamentoCatalogo.findFirst({
+      where: { codigo, usuarioId: null },
       include: equipamentoDetalhadoInclude,
     });
 

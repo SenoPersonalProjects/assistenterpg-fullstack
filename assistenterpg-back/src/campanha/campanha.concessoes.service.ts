@@ -42,7 +42,7 @@ export class CampanhaConcessoesService {
       campanhaId,
       personagemCampanhaId,
       usuarioId,
-      false,
+      true,
     );
     const personagem = await this.prisma.personagemCampanha.findUniqueOrThrow({
       where: { id: personagemCampanhaId },

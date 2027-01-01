@@ -52,7 +52,7 @@ export class CampanhaModificadoresService {
       campanhaId,
       personagemCampanhaId,
       usuarioId,
-      false,
+      true,
     );
     const contexto = await this.contextoService.validarContextoSessaoCena(
       campanhaId,
