@@ -10,7 +10,7 @@ import {
   buildHttpErrorResponse,
   ErrorResponseBody,
 } from '../http/error-response.util';
-import { getOrCreateTraceId } from '../http/request-trace.util';
+import { getOrCreateTraceId, urlSemSegredos } from '../http/request-trace.util';
 
 @Catch(HttpException)
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -30,7 +30,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     );
 
     this.logger.error(
-      `[traceId=${traceId}] [${request.method}] ${request.originalUrl ?? request.url} - Status: ${status}`,
+      `[traceId=${traceId}] [${request.method}] ${urlSemSegredos(request.originalUrl ?? request.url)} - Status: ${status}`,
       JSON.stringify(errorResponse, null, 2),
     );
 

@@ -8,7 +8,7 @@ import {
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { Request, Response } from 'express';
-import { getOrCreateTraceId } from '../http/request-trace.util';
+import { getOrCreateTraceId, urlSemSegredos } from '../http/request-trace.util';
 
 type ErrorWithStatus = {
   status?: number;
@@ -112,15 +112,14 @@ export class LoggingInterceptor implements NestInterceptor {
     const response = context.switchToHttp().getResponse<Response>();
     const traceId = getOrCreateTraceId(request, response);
     const method = request.method;
-    const url = request.originalUrl ?? request.url;
-    const query: unknown = request.query;
+    const url = urlSemSegredos(request.originalUrl ?? request.url);
     const params: unknown = request.params;
     const userAgent = request.get('user-agent') || '';
 
     const now = Date.now();
 
     this.logger.log(
-      `[traceId=${traceId}] -> [${method}] ${url} | Query: ${JSON.stringify(query)} | Params: ${JSON.stringify(params)} | UserAgent: ${userAgent}`,
+      `[traceId=${traceId}] -> [${method}] ${url} | Params: ${JSON.stringify(params)} | UserAgent: ${userAgent}`,
     );
 
     if (process.env.NODE_ENV === 'development' && method !== 'GET') {

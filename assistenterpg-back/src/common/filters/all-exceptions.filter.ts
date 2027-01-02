@@ -14,7 +14,7 @@ import {
   createErrorBase,
   ErrorResponseBody,
 } from '../http/error-response.util';
-import { getOrCreateTraceId } from '../http/request-trace.util';
+import { getOrCreateTraceId, urlSemSegredos } from '../http/request-trace.util';
 
 type DbErrorPayload = {
   code?: string;
@@ -79,7 +79,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           const dbResponse = buildHttpErrorResponse(dbError, request, traceId);
 
           this.logger.error(
-            `[traceId=${traceId}] [${request.method}] ${request.originalUrl ?? request.url} - Status: ${dbResponse.statusCode}`,
+            `[traceId=${traceId}] [${request.method}] ${urlSemSegredos(request.originalUrl ?? request.url)} - Status: ${dbResponse.statusCode}`,
             JSON.stringify(dbResponse, null, 2),
           );
 
@@ -119,7 +119,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const httpResponse = buildHttpErrorResponse(exception, request, traceId);
 
       this.logger.error(
-        `[traceId=${traceId}] [${request.method}] ${request.originalUrl ?? request.url} - Status: ${httpResponse.statusCode}`,
+        `[traceId=${traceId}] [${request.method}] ${urlSemSegredos(request.originalUrl ?? request.url)} - Status: ${httpResponse.statusCode}`,
         JSON.stringify(httpResponse, null, 2),
       );
 

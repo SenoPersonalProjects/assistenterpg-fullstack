@@ -1,6 +1,6 @@
 // src/common/exceptions/database.exception.ts
 
-import { HttpStatus } from '@nestjs/common';
+import { HttpStatus, Logger } from '@nestjs/common';
 import { BaseException } from './base.exception';
 import { Prisma } from '@prisma/client';
 
@@ -24,6 +24,14 @@ function getErrorMessage(error: unknown): string {
     return (error as { message: string }).message;
   }
   return 'Erro desconhecido';
+}
+
+// Mensagens do Prisma trazem consulta, campos e caminhos do servidor. Em
+// producao elas ficam so no log.
+function detalheInterno<T>(detalhe: T, erro: unknown): T | undefined {
+  if (process.env.NODE_ENV !== 'production') return detalhe;
+  new Logger('DatabaseException').error(getErrorMessage(erro));
+  return undefined;
 }
 
 /**
@@ -68,9 +76,12 @@ export function handlePrismaError(error: unknown): never {
 
       default:
         throw new DatabaseException(
-          `Erro de banco de dados: ${error.message}`,
+          detalheInterno(`Erro de banco de dados: ${error.message}`, error) ??
+            'Erro de banco de dados',
           `DB_${error.code}`,
-          { meta: error.meta },
+          process.env.NODE_ENV === 'production'
+            ? undefined
+            : { meta: error.meta },
         );
     }
   }
@@ -79,7 +90,7 @@ export function handlePrismaError(error: unknown): never {
     throw new DatabaseException(
       'Erro de validação no banco de dados',
       'DB_VALIDATION_ERROR',
-      { message: error.message },
+      detalheInterno({ message: error.message }, error),
     );
   }
 
@@ -87,6 +98,6 @@ export function handlePrismaError(error: unknown): never {
   throw new DatabaseException(
     'Erro interno no banco de dados',
     'DB_INTERNAL_ERROR',
-    { message: getErrorMessage(error) },
+    detalheInterno({ message: getErrorMessage(error) }, error),
   );
 }
