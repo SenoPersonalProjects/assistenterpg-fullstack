@@ -61,4 +61,22 @@ describe('EquipamentosService', () => {
       proficienciaProtecao: ProficienciaProtecao.LEVE,
     });
   });
+
+  it.each([
+    ['buscarPorId', 7, { id: 7, usuarioId: null }],
+    ['buscarPorCodigo', 'HB_EQ', { codigo: 'HB_EQ', usuarioId: null }],
+  ] as const)(
+    '%s não devolve homebrew de usuário',
+    async (metodo, chave, where) => {
+      const findFirst = jest.fn().mockResolvedValue(null);
+      Object.assign(service, {
+        prisma: { equipamentoCatalogo: { findFirst } },
+      });
+
+      await expect(service[metodo](chave as never)).rejects.toThrow();
+      expect(findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where }),
+      );
+    },
+  );
 });

@@ -576,6 +576,9 @@ export class SessaoController {
         sessaoId,
         'RECURSO_AJUSTADO',
         resultado,
+        await this.sessaoService.listarUsuariosComAcessoAoPersonagem(
+          personagemSessaoId,
+        ),
       );
     }
 

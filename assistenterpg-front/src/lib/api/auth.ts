@@ -153,6 +153,17 @@ export async function apiIniciarGoogleCalendar(
   return data;
 }
 
+export async function apiConfirmarGoogle(
+  code: string,
+  state: string,
+): Promise<GoogleOAuthStartResponse> {
+  const { data } = await apiClient.post<GoogleOAuthStartResponse>(
+    '/auth/google/confirm',
+    { code, state },
+  );
+  return data;
+}
+
 export async function apiGetMe(): Promise<UsuarioMe> {
   const { data } = await apiClient.get<UsuarioMe>('/usuarios/me');
   return data;

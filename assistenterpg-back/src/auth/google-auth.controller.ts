@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   Post,
@@ -16,6 +18,14 @@ import {
 import { SecurityRateLimit } from 'src/common/security/security-rate-limit.decorator';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { AuthSessionService } from './auth-session.service';
+import {
+  getCookieValue,
+  resolveAuthCookieOptions,
+} from './auth-security.config';
+import { ConfirmarGoogleDto } from './dto/confirmar-google.dto';
+
+// Prende o state ao navegador no login e no cadastro (navegacao direta na API).
+export const GOOGLE_OAUTH_STATE_COOKIE = 'assistenterpg_oauth_state';
 
 type AuthenticatedRequest = Request & {
   user?: {
@@ -43,6 +53,7 @@ export class GoogleAuthController {
       mode === 'register' ? 'register' : 'login',
       redirect,
     );
+    this.definirCookieState(response, url);
     return response.redirect(url);
   }
 
@@ -76,6 +87,26 @@ export class GoogleAuthController {
     return { url };
   }
 
+  @Post('confirm')
+  @UseGuards(JwtAuthGuard)
+  @SecurityRateLimit('googleOAuthUserAction')
+  async confirm(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: ConfirmarGoogleDto,
+  ) {
+    const result = await this.googleOAuthService.processarCallback(
+      dto.code,
+      dto.state,
+      request.user?.id,
+    );
+    return {
+      url: this.montarRedirectFront(result.redirectPath, {
+        google: result.modo.toLowerCase(),
+        status: 'success',
+      }),
+    };
+  }
+
   @Get('callback')
   async callback(
     @Query('code') code: string | undefined,
@@ -83,7 +114,32 @@ export class GoogleAuthController {
     @Req() request: Request,
     @Res({ passthrough: false }) response: Response,
   ) {
+    const stateDoNavegador = getCookieValue(request, GOOGLE_OAUTH_STATE_COOKIE);
+    response.clearCookie(
+      GOOGLE_OAUTH_STATE_COOKIE,
+      resolveAuthCookieOptions(this.configService, true),
+    );
+
     try {
+      if (
+        code &&
+        state &&
+        (await this.googleOAuthService.exigeConfirmacao(state))
+      ) {
+        // O fragmento nao e enviado a servidores nem gravado em logs.
+        const destino = this.montarRedirectFront('/auth/google/confirm', {});
+        return response.redirect(
+          `${destino}#${new URLSearchParams({ code, state }).toString()}`,
+        );
+      }
+
+      if (!state || stateDoNavegador !== state) {
+        throw new BadRequestException({
+          code: 'GOOGLE_OAUTH_STATE_INVALID',
+          message: 'Estado OAuth inválido ou expirado.',
+        });
+      }
+
       const result = await this.googleOAuthService.processarCallback(
         code ?? '',
         state ?? '',
@@ -110,6 +166,20 @@ export class GoogleAuthController {
       });
       return response.redirect(redirectUrl);
     }
+  }
+
+  // shortcut: um cookie por navegador; dois fluxos Google simultaneos em abas
+  // diferentes invalidam o primeiro. Usar cookie por state se isso incomodar.
+  private definirCookieState(response: Response, url: string): void {
+    const ttlMinutos =
+      Number(
+        this.configService.get<string>('GOOGLE_OAUTH_STATE_TTL_MINUTES'),
+      ) || 10;
+    response.cookie(
+      GOOGLE_OAUTH_STATE_COOKIE,
+      new URL(url).searchParams.get('state') ?? '',
+      resolveAuthCookieOptions(this.configService, true, ttlMinutos * 60),
+    );
   }
 
   private montarRedirectFront(
