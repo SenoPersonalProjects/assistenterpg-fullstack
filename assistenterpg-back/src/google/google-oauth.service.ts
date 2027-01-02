@@ -105,9 +105,22 @@ export class GoogleOAuthService {
     });
   }
 
+  // Vinculo e Agenda so sao concluidos por chamada autenticada do proprio usuario.
+  async exigeConfirmacao(state: string): Promise<boolean> {
+    const registro = await this.prisma.oAuthState.findUnique({
+      where: { stateHash: this.hashState(state) },
+      select: { modo: true },
+    });
+    return (
+      registro?.modo === ModoOAuthState.LINK ||
+      registro?.modo === ModoOAuthState.CALENDAR
+    );
+  }
+
   async processarCallback(
     code: string,
     state: string,
+    usuarioAutenticadoId?: number,
   ): Promise<GoogleOAuthCallbackResult> {
     this.assertGoogleEnabled();
     if (!code || !state) {
@@ -118,6 +131,16 @@ export class GoogleOAuthService {
     }
 
     const oauthState = await this.consumirState(state);
+    if (
+      (oauthState.modo === ModoOAuthState.LINK ||
+        oauthState.modo === ModoOAuthState.CALENDAR) &&
+      oauthState.usuarioId !== usuarioAutenticadoId
+    ) {
+      throw new BadRequestException({
+        code: 'GOOGLE_OAUTH_STATE_INVALID',
+        message: 'Estado OAuth inválido ou expirado.',
+      });
+    }
     const codeVerifier = this.tokenCrypto.decrypt(
       oauthState.codeVerifierCriptografado,
     );
@@ -452,10 +475,19 @@ export class GoogleOAuthService {
 
       if (usuarioPorEmail) {
         this.assertContaGooglePodeAcessar(usuarioPorEmail.status);
+        // O Google confirma a posse do email; uma senha definida antes dessa
+        // confirmacao deixa de valer.
+        const senhaNaoConfiavel = usuarioPorEmail.emailVerificadoEm
+          ? {}
+          : {
+              senhaHash: await this.gerarSenhaHashAleatoria(),
+              senhaGeradaPorOAuth: true,
+            };
         await tx.usuario.update({
           where: { id: usuarioPorEmail.id },
           data: {
             emailVerificadoEm: usuarioPorEmail.emailVerificadoEm ?? agora,
+            ...senhaNaoConfiavel,
           },
         });
         await this.atualizarIdentidadeTx(
@@ -469,10 +501,7 @@ export class GoogleOAuthService {
         return this.toUsuarioAutenticavel(usuarioPorEmail, agora);
       }
 
-      const senhaHash = await bcrypt.hash(
-        randomBytes(OAUTH_ONLY_PASSWORD_BYTES).toString('base64url'),
-        10,
-      );
+      const senhaHash = await this.gerarSenhaHashAleatoria();
       const criado = await tx.usuario.create({
         data: {
           apelido: this.resolverApelido(profile),
@@ -493,6 +522,13 @@ export class GoogleOAuthService {
       await this.salvarTokensTx(tx, criado.id, tokens, false);
       return this.toUsuarioAutenticavel(criado, agora);
     });
+  }
+
+  private gerarSenhaHashAleatoria(): Promise<string> {
+    return bcrypt.hash(
+      randomBytes(OAUTH_ONLY_PASSWORD_BYTES).toString('base64url'),
+      10,
+    );
   }
 
   private async vincularUsuarioExistente(

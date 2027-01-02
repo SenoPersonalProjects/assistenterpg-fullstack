@@ -151,7 +151,6 @@ import {
   calcularDadosPadraoPericia as calcularDadosPadraoPericiaNpc,
   calcularDadosPericiaNpcEditada,
   criarSnapshotNpcSessao,
-  filtrarEventosVisiveisParaJogador as filtrarEventosVisiveisParaJogadorBase,
   filtrarNpcsVisiveisCenaAtual as filtrarNpcsVisiveisCenaAtualBase,
   montarAtributosNpc as montarAtributosNpcBase,
   montarAtributosNpcSessao as montarAtributosNpcSessaoBase,
@@ -2665,6 +2664,41 @@ export class SessaoService {
       iniciadoEm: sessao.iniciadoEm,
       encerradoEm: sessao.encerradoEm,
     };
+  }
+
+  // Quem enxerga os recursos do personagem: mestres, dono e controlador.
+  async listarUsuariosComAcessoAoPersonagem(
+    personagemSessaoId: number,
+  ): Promise<number[]> {
+    const personagem = await this.prisma.personagemSessao.findUnique({
+      where: { id: personagemSessaoId },
+      select: {
+        controladorUsuarioId: true,
+        personagemCampanha: {
+          select: {
+            donoId: true,
+            campanha: {
+              select: {
+                donoId: true,
+                membros: {
+                  where: { papel: 'MESTRE' },
+                  select: { usuarioId: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!personagem) return [];
+    const { donoId, campanha } = personagem.personagemCampanha;
+    const ids = [
+      donoId,
+      personagem.controladorUsuarioId,
+      campanha.donoId,
+      ...campanha.membros.map((membro) => membro.usuarioId),
+    ].filter((id): id is number => id !== null);
+    return [...new Set(ids)];
   }
 
   async listarMacrosPersonagemSessao(
@@ -5906,6 +5940,8 @@ export class SessaoService {
       sessaoId,
       usuarioId,
     );
+    // A linha do tempo e ferramenta do mestre; a interface so a exibe a ele.
+    if (!acesso.ehMestre) return [];
     const limit = query.limit ?? 80;
     const incluirChat = query.incluirChat === true;
 
@@ -5935,31 +5971,22 @@ export class SessaoService {
       take: limit,
     });
 
-    const eventosVisiveis = acesso.ehMestre
-      ? eventos
-      : this.filtrarEventosVisiveisParaJogador(
-          eventos,
-          await this.obterNpcSessaoIdsOcultos(sessaoId),
-        );
-
     const ultimoEventoReversivel =
-      acesso.ehMestre && sessao.status !== 'ENCERRADA'
+      sessao.status !== 'ENCERRADA'
         ? await this.obterUltimoEventoReversivelDisponivel(
             this.prisma,
             sessaoId,
           )
         : null;
 
-    // O contexto detalhado é uma ferramenta operacional do mestre. Além de
-    // manter a Timeline privada, isso evita resolver nomes de NPCs ocultos a
-    // partir de referências históricas indiretas (por exemplo, um domínio).
-    const contextos = acesso.ehMestre
-      ? await this.mapearContextosEventosSessao(eventosVisiveis, sessaoId)
-      : new Map<number, EventoSessaoContextoMapeado>();
-    return eventosVisiveis.map((evento) =>
+    const contextos = await this.mapearContextosEventosSessao(
+      eventos,
+      sessaoId,
+    );
+    return eventos.map((evento) =>
       this.mapearEventoSessao(
         evento,
-        acesso.ehMestre && evento.id === ultimoEventoReversivel?.id,
+        evento.id === ultimoEventoReversivel?.id,
         contextos.get(evento.id),
       ),
     );
@@ -22392,28 +22419,6 @@ export class SessaoService {
         npcs: [],
       },
     };
-  }
-
-  private async obterNpcSessaoIdsOcultos(
-    sessaoId: number,
-  ): Promise<Set<number>> {
-    const npcsOcultos = await this.prisma.npcAmeacaSessao.findMany({
-      where: {
-        sessaoId,
-        ocultoJogadores: true,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return new Set(npcsOcultos.map((npc) => npc.id));
-  }
-
-  private filtrarEventosVisiveisParaJogador<
-    T extends { dados: Prisma.JsonValue | null },
-  >(eventos: T[], npcSessaoIdsOcultos: Set<number>): T[] {
-    return filtrarEventosVisiveisParaJogadorBase(eventos, npcSessaoIdsOcultos);
   }
 
   private eventoSessaoReferenciaNpcOculto(

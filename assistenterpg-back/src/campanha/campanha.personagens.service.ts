@@ -1145,7 +1145,7 @@ export class CampanhaPersonagensService {
       campanhaId,
       personagemCampanhaId,
       usuarioId,
-      false,
+      true,
     );
 
     const historico = await this.prisma.personagemCampanhaHistorico.findMany({
