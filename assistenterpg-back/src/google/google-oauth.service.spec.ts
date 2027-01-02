@@ -159,4 +159,62 @@ describe('GoogleOAuthService', () => {
     );
     expect(warnSpy.mock.calls.flat().join(' ')).not.toContain('google-token');
   });
+
+  it.each([
+    ['nunca verificada', null, true],
+    ['já verificada', new Date('2026-01-01'), false],
+  ])(
+    'ao vincular por email, conta %s troca a senha: %s',
+    async (_caso, emailVerificadoEm, trocaSenha) => {
+      const update = jest.fn();
+      const tx = {
+        usuarioOAuthIdentidade: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          upsert: jest.fn(),
+        },
+        usuario: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 5,
+            status: 'ATIVA',
+            emailVerificadoEm,
+          }),
+          update,
+        },
+      };
+      Object.assign(prisma, {
+        $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+      });
+
+      await (service as any).vincularOuCriarUsuario(
+        { sub: 'g1', emailNormalizado: 'pessoa@ficticio.local' },
+        { scopes: [] },
+      );
+
+      expect('senhaHash' in update.mock.calls[0][0].data).toBe(trocaSenha);
+    },
+  );
+  it.each(['LINK', 'CALENDAR'])(
+    'recusa concluir %s iniciado por outro usuário',
+    async (modo) => {
+      Object.assign(prisma, {
+        oAuthState: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 1,
+            modo,
+            usuarioId: 5,
+            expiraEm: new Date('2999-01-01'),
+            consumidoEm: null,
+          }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+      });
+
+      await expect(
+        service.processarCallback('code', 'state', 6),
+      ).rejects.toMatchObject({
+        response: { code: 'GOOGLE_OAUTH_STATE_INVALID' },
+      });
+      expect(global.fetch).not.toHaveBeenCalled();
+    },
+  );
 });
